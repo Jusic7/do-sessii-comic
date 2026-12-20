@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>До сессии · Комикс о тайм-менеджменте</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #141622;
+      --paper: #fff8e6;
+      --accent: #ffda70;
+      font: 16px/1.5 system-ui, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: radial-gradient(circle, #2a2e3e 1px, transparent 1.5px) 0 0 / 14px 14px, #1b1e29;
+      color: var(--paper);
+    }
+    header {
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: .75rem 1.5rem;
+      padding: 1.1rem max(1rem, calc((100% - 48rem) / 2));
+      border-bottom: 2px solid #3c4152;
+      background: var(--ink);
+    }
+    h1 { margin: 0; color: var(--accent); font-size: clamp(1.7rem, 5vw, 2.4rem); line-height: 1.1; }
+    header p { margin: .25rem 0 0; color: #d3d5df; }
+    .tools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+    .tools button, .markup button {
+      border: 1px solid #646a7d;
+      border-radius: .2rem;
+      padding: .45rem .7rem;
+      background: #292d3a;
+      color: inherit;
+    }
+    button { font: inherit; cursor: pointer; }
+    button:disabled { cursor: default; }
+    .tools button:disabled { opacity: .5; }
+    button:focus-visible { outline: 3px solid #7361e9; outline-offset: 3px; }
+    .counter { color: #d3d5df; font-size: .9rem; }
+    .markup { max-width: 48rem; margin: .75rem auto; padding: 0 1rem; }
+    .markup output { color: var(--accent); overflow-wrap: anywhere; }
+    main { width: min(100% - 2rem, 48rem); margin: 1.5rem auto 3rem; }
+    .frame {
+      position: relative;
+      display: grid;
+      align-content: center;
+      gap: 1rem;
+      min-height: 14rem;
+      margin: 0 0 1rem;
+      padding: clamp(1rem, 4vw, 2rem);
+      border: 4px solid var(--ink);
+      outline: 2px solid var(--paper);
+      background: var(--panel-color, var(--paper));
+      color: var(--ink);
+    }
+    .frame h2, .frame p { max-width: 40rem; margin: 0; }
+    .frame h2 { font-size: clamp(1.4rem, 4.5vw, 2.15rem); line-height: 1.15; }
+    .frame p { font-size: clamp(1rem, 2.5vw, 1.13rem); }
+    .choices {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+      gap: .75rem;
+    }
+    .choice {
+      min-height: 4.25rem;
+      border: 2px solid var(--ink);
+      padding: .7rem;
+      color: var(--ink);
+      background: var(--paper);
+      font-weight: 650;
+      text-align: left;
+    }
+    .choice:hover:not(:disabled), .choice[aria-pressed="true"] { background: var(--accent); }
+    .choice:disabled:not([aria-pressed="true"]) { opacity: .7; }
+    .frame:has(.choices button:not(:disabled)) { outline-color: var(--accent); }
+    .ending { --panel-color: #ffda70; }
+    .editing .frame { cursor: crosshair; touch-action: none; user-select: none; }
+    .selection { position: absolute; pointer-events: none; border: 2px dashed #7b1670; background: #ff92e54d; }
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>До сессии</h1>
+      <p>Интерактивный комикс о тайм-менеджменте</p>
+    </div>
+    <div class="tools">
+      <button id="back" type="button" disabled>Назад к выбору</button>
+      <button id="restart" type="button">Заново</button>
+      <button id="edit" type="button" aria-pressed="false" aria-controls="markup">Разметка</button>
+      <span class="counter">Концовки <strong id="found">0</strong> / 3</span>
+    </div>
+  </header>
+  <div id="markup" class="markup" hidden>
+    Протяни рамку по кадру или кликни, чтобы получить координаты в процентах.
+    <output id="coordinates"></output>
+  </div>
+  <main id="comic" aria-label="Кадры комикса"></main>
+  <div id="announcement" class="visually-hidden" role="status"></div>
+  <script>
+    const frameDelay = 1000;
+    const frames = [
+      {
+        title: 'Близится время сессии!',
+        text: 'Для студентов пришло время обдуманно выбирать, на что потратить время. Итак, пока вас с экзаменами разделяют месяцы, все дедлайны ещё впереди.',
+        color: '#b8d5be',
+      },
+      {
+        title: 'С чего начнёте?',
+        color: '#d8ead8',
+        choices: [
+          'Добавить больше источников к курсовой.',
+          'Сходить на концерт любимой группы.',
+          'Нервно прокрастинировать.',
+        ],
+      },
+      {
+        title: 'Времени остаётся всё меньше!',
+        text: 'У вас впереди несколько недель до первого зачёта.',
+        color: '#b9c9e8',
+      },
+      {
+        title: 'На что вы их потратите?',
+        color: '#d9e3f6',
+        choices: [
+          'Собрать все лекции и организовать конспект.',
+          'Встретиться с друзьями.',
+          'Посмотреть сериал.',
+        ],
+      },
+      {
+        title: 'Завтра первый экзамен!',
+        text: 'Один рывок отделяет вас от сессии.',
+        color: '#e8b6a8',
+      },
+      {
+        title: 'Что планируете делать в последнюю ночь?',
+        color: '#f5d6cd',
+        choices: [
+          'Подготовиться к экзамену.',
+          'Собраться в чате шутить над преподами.',
+          'Выспаться накануне.',
+        ],
+      },
+    ];
+
+    const endings = {
+      'А': {
+        title: 'Вы переутомились!',
+        text: 'Из-за нехватки отдыха вся учёба проходит впустую, снижаются когнитивные способности человека. Помните: излишний трудоголизм может быть так же вреден, как чрезмерная лень.',
+      },
+      'Б': {
+        title: 'Вы не успели справиться с учёбой!',
+        text: 'Зато отдохнули и социализировались. Проверьте свои приоритеты! А пока — самое время начинать готовиться к пересдачам уже более сознательно.',
+      },
+      'В': {
+        title: 'Вы всё успели!',
+        text: 'И поучиться, и отдохнуть. Отличные навыки тайм-менеджмента!',
+      },
+    };
+
+    const comic = document.querySelector('#comic');
+    const announcement = document.querySelector('#announcement');
+    const back = document.querySelector('#back');
+    const found = document.querySelector('#found');
+    const edit = document.querySelector('#edit');
+    const markup = document.querySelector('#markup');
+    const coordinates = document.querySelector('#coordinates');
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    const endingsKey = 'comic:time-management:endings';
+    const discovered = loadEndings();
+    const answers = [];
+    let activeFrame = 0;
+    let timer;
+    let editing = false;
+    let selection;
+    let drag;
+
+    function loadEndings() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(endingsKey));
+        if (Array.isArray(saved)) {
+          return new Set(saved.filter(id => Object.hasOwn(endings, id)));
+        }
+      } catch {
+        // Локальное хранилище может быть недоступно при открытии файла.
+      }
+      return new Set();
+    }
+
+    function endingFor(answers) {
+      const studyCount = answers.filter(answer => answer.option === 1).length;
+      if (studyCount === 3) return 'А';
+      if (studyCount === 2) return 'В';
+      return 'Б';
+    }
+
+    function createFrame(frame, index) {
+      const panel = document.createElement('article');
+      panel.className = 'frame';
+      panel.dataset.index = index;
+      panel.style.setProperty('--panel-color', frame.color);
+      panel.setAttribute('aria-labelledby', `frame-title-${index}`);
+
+      const title = document.createElement('h2');
+      title.id = `frame-title-${index}`;
+      title.textContent = frame.title;
+      title.tabIndex = -1;
+      panel.append(title);
+
+      if (frame.text) {
+        const text = document.createElement('p');
+        text.textContent = frame.text;
+        panel.append(text);
+      }
+      if (frame.choices) {
+        const options = document.createElement('div');
+        options.className = 'choices';
+        options.setAttribute('role', 'group');
+        options.setAttribute('aria-labelledby', title.id);
+        frame.choices.forEach((label, indexInChoice) => {
+          const button = document.createElement('button');
+          button.className = 'choice';
+          button.type = 'button';
+          button.textContent = label;
+          button.setAttribute('aria-pressed', 'false');
+          button.disabled = editing;
+          button.addEventListener('click', () => choose(panel, index, indexInChoice + 1));
+          options.append(button);
+        });
+        panel.append(options);
+      }
+      return panel;
+    }
+
+    function reveal(index, focus = false) {
+      activeFrame = index;
+      if (index === frames.length) {
+        const id = endingFor(answers);
+        const ending = endings[id];
+        const panel = createFrame({ ...ending, title: `Концовка ${id}. ${ending.title}` }, index);
+        panel.classList.add('ending');
+        comic.append(panel);
+        discovered.add(id);
+        found.textContent = discovered.size;
+        try {
+          localStorage.setItem(endingsKey, JSON.stringify([...discovered]));
+        } catch {
+          // Счётчик остаётся доступен до закрытия страницы.
+        }
+        present(panel, focus);
+        return;
+      }
+
+      const frame = frames[index];
+      const panel = createFrame(frame, index);
+      comic.append(panel);
+      present(panel, focus);
+      if (!frame.choices) scheduleNext();
+    }
+
+    function present(panel, focus) {
+      const title = panel.querySelector('h2');
+      if (focus) {
+        title.focus({ preventScroll: true });
+        announcement.textContent = panel.querySelector('p')?.textContent || '';
+      } else {
+        announcement.textContent = title.textContent;
+      }
+      panel.scrollIntoView({
+        block: 'nearest',
+        behavior: reducedMotion.matches ? 'instant' : 'smooth',
+      });
+    }
+
+    function scheduleNext(focus = false) {
+      clearTimeout(timer);
+      if (!editing) {
+        timer = setTimeout(() => reveal(activeFrame + 1, focus), frameDelay);
+      }
+    }
+
+    function choose(panel, index, option) {
+      if (editing || index !== activeFrame || answers.at(-1)?.index === index) return;
+      const moveFocus = panel.contains(document.activeElement);
+      answers.push({ index, option });
+      panel.querySelectorAll('.choice').forEach((button, buttonIndex) => {
+        button.disabled = true;
+        button.setAttribute('aria-pressed', String(buttonIndex + 1 === option));
+      });
+      back.disabled = false;
+      scheduleNext(moveFocus);
+    }
+
+    function clearSelection() {
+      drag = null;
+      selection?.remove();
+      selection = null;
+      coordinates.textContent = '';
+    }
+
+    function goBack() {
+      const answer = answers.pop();
+      if (!answer) return;
+      clearTimeout(timer);
+      clearSelection();
+      while (comic.children.length > answer.index) comic.lastElementChild.remove();
+      back.disabled = answers.length === 0;
+      reveal(answer.index, true);
+    }
+
+    function restart(focus = false) {
+      clearTimeout(timer);
+      clearSelection();
+      answers.length = 0;
+      comic.replaceChildren();
+      back.disabled = true;
+      reveal(0, focus);
+    }
+
+    function setEditing(on) {
+      editing = on;
+      edit.setAttribute('aria-pressed', String(on));
+      markup.hidden = !on;
+      comic.classList.toggle('editing', on);
+      clearTimeout(timer);
+      clearSelection();
+
+      const unansweredChoice = frames[activeFrame]?.choices && answers.at(-1)?.index !== activeFrame;
+      if (unansweredChoice) {
+        comic.lastElementChild.querySelectorAll('.choice').forEach(button => {
+          button.disabled = on;
+        });
+      } else if (activeFrame < frames.length) {
+        scheduleNext();
+      }
+    }
+
+    function panelPoint(panel, event) {
+      const bounds = panel.getBoundingClientRect();
+      const percent = (position, size) => Math.min(100, Math.max(0, position / size * 100));
+      return {
+        x: percent(event.clientX - bounds.left - panel.clientLeft, panel.clientWidth),
+        y: percent(event.clientY - bounds.top - panel.clientTop, panel.clientHeight),
+      };
+    }
+
+    comic.addEventListener('pointerdown', event => {
+      const panel = event.target.closest('.frame');
+      if (!editing || !panel || event.button !== 0 || !event.isPrimary) return;
+      clearSelection();
+      panel.setPointerCapture(event.pointerId);
+      drag = { panel, start: panelPoint(panel, event), pointerId: event.pointerId };
+      selection = document.createElement('div');
+      selection.className = 'selection';
+      panel.append(selection);
+    });
+
+    function drawSelection(event) {
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      const { x, y } = panelPoint(drag.panel, event);
+      const rect = {
+        x: Math.min(x, drag.start.x),
+        y: Math.min(y, drag.start.y),
+        w: Math.abs(x - drag.start.x),
+        h: Math.abs(y - drag.start.y),
+      };
+      Object.assign(selection.style, {
+        left: `${rect.x}%`,
+        top: `${rect.y}%`,
+        width: `${rect.w}%`,
+        height: `${rect.h}%`,
+      });
+      return rect;
+    }
+
+    comic.addEventListener('pointermove', drawSelection);
+    comic.addEventListener('pointerup', event => {
+      const rect = drawSelection(event);
+      if (!rect) return;
+      const { x, y, w, h } = Object.fromEntries(
+        Object.entries(rect).map(([key, value]) => [key, Math.round(value)])
+      );
+      coordinates.textContent = w < 2 && h < 2
+        ? `x: ${x}, y: ${y}`
+        : `x: ${x}, y: ${y}, w: ${w}, h: ${h}`;
+      drag = null;
+    });
+    comic.addEventListener('pointercancel', clearSelection);
+
+    back.addEventListener('click', goBack);
+    document.querySelector('#restart').addEventListener('click', () => restart(true));
+    edit.addEventListener('click', () => setEditing(!editing));
+    found.textContent = discovered.size;
+    restart();
+    if (location.hash === '#edit') setEditing(true);
+  </script>
+</body>
+</html>
